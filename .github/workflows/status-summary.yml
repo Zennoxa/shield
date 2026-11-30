@@ -1,0 +1,62 @@
+# Once an hour: read the probe's run history and write uptime.json to the
+# status-data branch, where https://zennoxa.com/status reads it.
+# The arithmetic is status/summarize.py; the method is status/README.md.
+name: Status summary
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pushes uptime.json to the status-data branch, nothing else
+  actions: read     # reads the runs of the probe workflow
+
+concurrency:
+  group: status-summary
+  cancel-in-progress: false
+
+jobs:
+  summarize:
+    name: Write uptime.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the data branch, or start it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir data && cd data
+          git init -q -b status-data
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if git ls-remote --exit-code --heads origin status-data >/dev/null; then
+            git fetch -q --depth 1 origin status-data
+            git reset -q --hard FETCH_HEAD
+          else
+            echo "status-data does not exist yet; this run creates it"
+          fi
+
+      - name: Summarize the probe's runs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 status/summarize.py --data-dir data
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          cp status/DATA-BRANCH.md data/README.md
+          cd data
+          git add uptime.json README.md
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "uptime as of $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q origin status-data
