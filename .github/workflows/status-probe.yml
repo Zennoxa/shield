@@ -1,0 +1,55 @@
+# Asks zennoxa.com's three public health endpoints every five minutes from a
+# GitHub-hosted runner, so the uptime shown on https://zennoxa.com/status is
+# measured by a machine we do not run.
+#
+# The run's conclusion IS the measurement: a green run means every endpoint
+# gave its healthy answer. A red run is told apart by the step it stopped at,
+# and status/summarize.py reads exactly that. Do not rename the last two steps
+# or change the cron without changing summarize.py (a test checks both).
+# How the runs become a monthly figure: status/README.md.
+name: Status probe
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'status/**'
+      - '.github/workflows/status-*.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: status-probe-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Probe zennoxa.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tests of the probe and the summary (pull requests only)
+        if: github.event_name == 'pull_request'
+        run: python3 -m unittest discover -s status -v
+
+      - name: Ask the three endpoints
+        id: probe
+        run: python3 status/probe.py
+
+      - name: The site is down
+        if: steps.probe.outputs.state == 'down'
+        env:
+          FAILED: ${{ steps.probe.outputs.failed }}
+        run: |
+          echo "::error::zennoxa.com did not give its healthy answer: ${FAILED}"
+          exit 1
+
+      - name: The probe is inconclusive
+        if: steps.probe.outputs.state == 'inconclusive'
+        run: |
+          echo "::error::the probe could not tell (this runner was offline, or the CDN answered with a bot challenge). This run counts as no measurement."
+          exit 1
