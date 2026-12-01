@@ -16,6 +16,10 @@ status page itself checks:
 | `GET /api/health` | `{"status":"ok"}` | the API answers and can reach its database |
 | `GET /auth/oauth/providers` | `{"providers":[...]}` | the sign-in service answers |
 
+Runs are meant to start on GitHub's schedule. A run started by hand on the default branch
+(GitHub calls it `workflow_dispatch`) is the same probe and counts the same. Runs for pull
+requests and other branches are tests and do not count.
+
 Each endpoint gets up to three tries, ten seconds apart. The run then ends in one of three ways:
 
 | Run | Meaning |
@@ -28,7 +32,7 @@ Each endpoint gets up to three tries, ten seconds apart. The run then ends in on
 
 Once an hour the [Status summary](../.github/workflows/status-summary.yml) workflow runs
 [`summarize.py`](./summarize.py), which reads the probe's runs and writes
-[`uptime.json`](../../status-data/uptime.json) to the `status-data` branch.
+[`uptime.json`](https://github.com/Zennoxa/shield/blob/status-data/uptime.json) to the `status-data` branch.
 
 - A measurement speaks for the time until the next one, for at most 15 minutes.
 - Time that no measurement covers is **not measured**. It is never counted as up.
@@ -45,7 +49,10 @@ Once an hour the [Status summary](../.github/workflows/status-summary.yml) workf
   unseen, and one failed probe counts as down until the next probe.
 - **GitHub's scheduler is not a clock.** It delays or skips scheduled runs when it is busy.
   Those minutes show up as not measured, which is why the measured share is published
-  next to the uptime.
+  next to the uptime. After the workflows were added on 2026-11-30, GitHub did not start
+  their schedule for more than two hours; the measurements of those hours were started by
+  hand, about every ten minutes. The [list of runs](https://github.com/Zennoxa/shield/actions/workflows/status-probe.yml)
+  shows for each run how it was started.
 - **Three endpoints, not the product.** A green run does not prove that a full sign-in or
   a scan works.
 
