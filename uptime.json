@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated_at": "2026-12-02T18:18:13Z",
+ "generated_at": "2026-12-02T18:20:17Z",
  "site": "https://zennoxa.com",
  "endpoints": [
   "/health",
@@ -33,7 +33,7 @@
    "probes": 237,
    "down_probes": 0,
    "uptime_percent": 100.0,
-   "measured_percent": 94.9,
+   "measured_percent": 94.8,
    "downtime_minutes": 0,
    "complete": false
   }
