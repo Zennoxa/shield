@@ -83,6 +83,6 @@ We publish our weak spots too — credibility is the whole point:
 
 ## 5. Reproduce any of it
 
-- **OWASP Benchmark:** clone the public [OWASP-Benchmark/BenchmarkJava](https://github.com/OWASP-Benchmark/BenchmarkJava), run the Shield CLI, score with OWASP's own tool. The full ranked leaderboard is published by OWASP at their [official scorecards](https://owasp.org/www-project-benchmark/).
+- **OWASP Benchmark:** from a clone of this repository, run `bench/owasp/reproduce.sh v0.8.0` (add `--testcode-only` for the `testcode`-only figure). [The script](../bench/owasp/reproduce.sh) downloads the v0.8.0 CLI and checks it against the release's `SHA256SUMS`, fetches the public [OWASP-Benchmark/BenchmarkJava](https://github.com/OWASP-Benchmark/BenchmarkJava) at a pinned commit, scans it, scores the findings with [`bench/owasp/score.py`](../bench/owasp/score.py) and prints `REPRODUCED` or `NOT REPRODUCED`; [`bench/owasp/README.md`](../bench/owasp/README.md) has the steps by hand. The full ranked leaderboard is published by OWASP at their [official scorecards](https://owasp.org/www-project-benchmark/).
 - **Dependency example:** the 9 advisories are public GitHub Advisory / OSV entries — verify each, then re-run any tool at default config on the same project + commit.
 - **Vulnerable apps:** Juice Shop, DVNA, WebGoat, Kubernetes Goat, terragoat are all public — run `shield scan` on any of them.

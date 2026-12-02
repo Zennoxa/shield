@@ -8,12 +8,21 @@
     "rules_loaded": 411,
     "release_note": "Measured with the public CLI release v0.8.0 (shield-linux-amd64) on 2026-11-16. v0.7.0 scored +0.582 (precision 92.5%, recall 63.7%, FPR 5.5%) on both scan targets."
   },
+  "dataset": {
+    "name": "OWASP Benchmark",
+    "version": "1.2",
+    "source": "https://github.com/OWASP-Benchmark/BenchmarkJava",
+    "commit": "695a293db67d508d7584b0a5297d160ad13f8d59",
+    "cases": 2740,
+    "ground_truth": "expectedresults-1.2.csv",
+    "ground_truth_sha256": "1809f6a690c6cf7dd6685df6ebe2eef8fe3ca93d19a7ca0ce45987ca4f5d78e1"
+  },
   "benchmark": {
     "suite": "OWASP Benchmark",
     "version": "1.2",
     "source": "https://github.com/OWASP-Benchmark/BenchmarkJava",
     "cases": 2740,
-    "score_metric": "Benchmark Score = True Positive Rate − False Positive Rate (Youden's J), strict OWASP CWE-per-category match; higher is better",
+    "score_metric": "Benchmark Score = True Positive Rate − False Positive Rate (Youden's J), OWASP CWE-per-category match (score.py; the crypto category also accepts CWE-326 and CWE-310); higher is better",
     "measured_at": "2026-11-16",
     "scan_target": "the whole BenchmarkJava checkout",
     "overall": {
@@ -69,10 +78,10 @@
   },
   "caveat": "A perfect score on a public suite means the engine models the code shapes that suite is built from. It is not a claim about other code: on NIST Juliet for Java (nine injection weaknesses, 5,772 cases), which was not used during development, the data-flow findings of v0.8.0 catch 51.9% of the vulnerable cases and flag none of the fixed variants.",
   "reproduce": [
-    "Install the Shield CLI v0.8.0 and verify the download against SHA256SUMS on the release.",
-    "git clone --depth 1 https://github.com/OWASP-Benchmark/BenchmarkJava",
-    "shield scan BenchmarkJava --format json --output findings.json   (for the second figure: shield scan BenchmarkJava/src/main/java/org/owasp/benchmark/testcode ...)",
-    "Score findings.json against BenchmarkJava/expectedresults-1.2.csv: a finding counts for a test case when it is reported in that case's file with the CWE the suite expects for it.",
+    "git clone https://github.com/Zennoxa/shield && cd shield",
+    "bench/owasp/reproduce.sh v0.8.0   (scans the whole BenchmarkJava checkout and compares with benchmark.overall; add --testcode-only to scan only the testcode folder and compare with benchmark.testcode_folder_only)",
+    "The script downloads the v0.8.0 binary for your OS and checks it against the release's SHA256SUMS, fetches BenchmarkJava at dataset.commit, checks dataset.ground_truth against dataset.ground_truth_sha256, runs shield scan, scores with bench/owasp/score.py and compares the overall Benchmark Score with this file (tolerance 0.005). A checksum that is missing or does not match stops it before the scan.",
+    "By hand: check out BenchmarkJava at dataset.commit, run shield scan BenchmarkJava --format json --output findings.json (for the second figure: shield scan BenchmarkJava/src/main/java/org/owasp/benchmark/testcode ...), then python3 bench/owasp/score.py findings.json BenchmarkJava/expectedresults-1.2.csv. A finding counts for a test case when it is reported in that case's file with the CWE the suite expects for it (score.py also accepts CWE-326 and CWE-310 for the crypto category).",
     "The score depends on the Shield release; this result is from v0.8.0, measured 2026-11-16."
   ],
   "reproducibility_note": "Every figure here is produced on the public OWASP Benchmark v1.2 suite (2,740 labelled Java cases). To compare other tools, use OWASP's own published scorecards; run every tool at its default configuration.",

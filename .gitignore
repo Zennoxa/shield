@@ -1,3 +1,6 @@
 # Python bytecode from running the scripts and tests in status/
 __pycache__/
 *.pyc
+
+# Downloads and results of bench/owasp/reproduce.sh (default BENCH_OUT)
+shield-owasp-out/
