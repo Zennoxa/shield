@@ -1,0 +1,206 @@
+# Publishes the Docker image hamelin01/shield-cli for a release.
+#
+# The image is built from the release's own Linux binaries. docker/prepare.sh
+# checks them against the release's SHA256SUMS before the build. The image is
+# built for linux/amd64 and linux/arm64, pushed as vX.Y.Z (and as latest for
+# the newest release), and signed with cosign keyless signing (Sigstore), so
+# anyone can check it was built here. See SECURITY.md.
+#
+# Runs when a release is published, and by hand for an existing release
+# (Actions > Publish Docker image > Run workflow). A pull request that changes
+# the image or this workflow gets a dry run: the same build, nothing pushed.
+#
+# Needs the repository secret DOCKERHUB_TOKEN: a Docker Hub access token of the
+# hamelin01 account with read and write access.
+name: Publish Docker image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, for example v0.8.0
+        required: true
+        type: string
+      latest:
+        description: Also point latest at this release
+        required: true
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - docker/**
+      - .github/workflows/publish-image.yml
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: hamelin01/shield-cli
+  # Who may have signed an image: this workflow, run from main (by hand) or
+  # from a release tag (on publish). SECURITY.md documents the same values.
+  IDENTITY: '^https://github\.com/Zennoxa/shield/\.github/workflows/publish-image\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$'
+  ISSUER: https://token.actions.githubusercontent.com
+
+jobs:
+  dry-run:
+    name: Dry run (nothing pushed)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Newest release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+
+      - name: Download and check its Linux binaries
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: bash docker/prepare.sh "$TAG" "$RUNNER_TEMP/context"
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build both platforms
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        with:
+          context: ${{ runner.temp }}/context
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          provenance: false
+          sbom: false
+
+      - name: Run each platform's image
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for p in amd64 arm64; do
+            docker buildx build --platform "linux/$p" --load -t "shield-dry-run:$p" -f docker/Dockerfile "$RUNNER_TEMP/context"
+            docker run --rm --platform "linux/$p" "shield-dry-run:$p" version | grep -F "$TAG"
+          done
+          bash docker/smoke.sh "shield-dry-run:amd64"
+
+  publish:
+    name: Build, push and sign
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # the GitHub OIDC token that cosign trades for a signing certificate
+    concurrency:
+      group: publish-image
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Which release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_LATEST: ${{ inputs.latest }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = release ]; then
+            tag=$RELEASE_TAG
+            # latest moves only to the newest full release, never back to an
+            # older patch release published later.
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            latest=false
+            if [ "$PRERELEASE" != true ] && [ "$tag" = "$newest" ]; then latest=true; fi
+          else
+            tag=$INPUT_TAG
+            latest=$INPUT_LATEST
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a release tag (vMAJOR.MINOR.PATCH): $tag"
+            exit 1
+          fi
+          tags="$IMAGE:$tag"
+          if [ "$latest" = true ]; then tags="$tags,$IMAGE:latest"; fi
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          {
+            echo "tag=$tag"
+            echo "tags=$tags"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download and check the release's Linux binaries
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: bash docker/prepare.sh "$TAG" "$RUNNER_TEMP/context"
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          username: hamelin01
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        with:
+          context: ${{ runner.temp }}/context
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.rel.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=Zennoxa Shield CLI
+            org.opencontainers.image.source=https://github.com/Zennoxa/shield
+            org.opencontainers.image.version=${{ steps.rel.outputs.tag }}
+            org.opencontainers.image.revision=${{ steps.rel.outputs.commit }}
+
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+
+      - name: Sign the image (cosign keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::unexpected image digest: $DIGEST"
+            exit 1
+          fi
+          # One signature covers every tag of this digest (vX.Y.Z and latest).
+          cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: Check the signature, then run each platform
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity-regexp "$IDENTITY" \
+            --certificate-oidc-issuer "$ISSUER" > /dev/null
+          for p in amd64 arm64; do
+            docker run --rm --platform "linux/$p" "$IMAGE@$DIGEST" version | grep -F "$TAG"
+          done
+          bash docker/smoke.sh "$IMAGE@$DIGEST"
+
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.rel.outputs.tags }}
+        run: |
+          {
+            echo "Pushed and signed: \`$IMAGE@$DIGEST\`"
+            echo
+            echo "Tags: $TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
