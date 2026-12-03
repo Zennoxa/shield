@@ -189,8 +189,12 @@ jobs:
           cosign verify "$IMAGE@$DIGEST" \
             --certificate-identity-regexp "$IDENTITY" \
             --certificate-oidc-issuer "$ISSUER" > /dev/null
+          # The local image store keeps one platform per digest reference: pulling
+          # the arm64 image of a digest whose amd64 image is already there fails
+          # with "cannot overwrite digest", so drop it after each run.
           for p in amd64 arm64; do
             docker run --rm --platform "linux/$p" "$IMAGE@$DIGEST" version | grep -F "$TAG"
+            docker image rm "$IMAGE@$DIGEST" > /dev/null
           done
           bash docker/smoke.sh "$IMAGE@$DIGEST"
 
