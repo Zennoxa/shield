@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated_at": "2026-12-14T17:40:10Z",
+ "generated_at": "2026-12-15T14:08:35Z",
  "site": "https://zennoxa.com",
  "endpoints": [
   "/health",
@@ -28,12 +28,12 @@
    "complete": true
   },
   "2026-12": {
-   "up_s": 254946,
+   "up_s": 255846,
    "down_s": 0,
-   "probes": 407,
+   "probes": 408,
    "down_probes": 0,
    "uptime_percent": 100.0,
-   "measured_percent": 21.4,
+   "measured_percent": 20.2,
    "downtime_minutes": 0,
    "complete": false
   }
@@ -139,6 +139,13 @@
    "unmeasured_probes": 0
   },
   "2026-12-14": {
+   "up_s": 900,
+   "down_s": 0,
+   "probes": 1,
+   "down_probes": 0,
+   "unmeasured_probes": 0
+  },
+  "2026-12-15": {
    "up_s": 900,
    "down_s": 0,
    "probes": 1,
